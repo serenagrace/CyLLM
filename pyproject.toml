@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cyllm"
+version = "1.0.0"
+description = "Local chat model, moderation, memory, and voice plugin for Cynthia"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "cynthia>=2.0.0,<3",
+    "cynthia-twitch>=1.0.0,<2",
+    "aiohttp",
+    "better-profanity==0.7.0",
+    "numpy<2.0.0",
+    "piper-tts==1.8.0",
+    "rapidfuzz",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "black", "isort", "pre-commit", "httpx"]
+
+[tool.cynthia.plugin]
+api = 1
+name = "cyllm"
+requires = ["cynthia-twitch"]
+applications = ["cyllm.applications"]
+daemons = ["cyllm.daemon:LLMDaemon"]
+cogs = ["cyllm.cog"]
+
+[tool.setuptools.packages.find]
+include = ["cyllm*"]
+
+[tool.isort]
+profile = "black"
+py_version = 311
+
+[tool.black]
+target-version = ["py311"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
