@@ -33,22 +33,17 @@ dependencies.
 List every required plugin in `plugins.toml`:
 
 ```toml
-[[plugins]]
-name = "cycapture"
-repository = "https://github.com/serenagrace/cycapture.git"
-
-[[plugins]]
-name = "cynthia-obs"
-repository = "https://github.com/serenagrace/cynthia-obs.git"
-
-[[plugins]]
-name = "cynthia-twitch"
-repository = "https://github.com/serenagrace/cynthia-twitch.git"
-
-[[plugins]]
-name = "cyllm"
-repository = "https://github.com/serenagrace/cyllm.git"
+plugins = [
+    "serenagrace/cycapture",
+    "serenagrace/cynthia-obs",
+    "serenagrace/cynthia-twitch",
+    "serenagrace/cyllm",
+]
 ```
+
+Shorthand requires Cynthia 2.0.3 or later. Merge entries into your existing
+`plugins` array. Older hosts require explicitly named `[[plugins]]`
+entries with full GitHub URLs.
 
 Install plugins as the non-root owner of Cynthia's virtual environment and
 restart Cynthia. Ollama must be running and reachable at `llm.url`. Twitch
