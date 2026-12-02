@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cyllm"
-version = "1.0.0"
+version = "1.0.1"
 description = "Local chat model, moderation, memory, and voice plugin for Cynthia"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.11,<3.12"
 dependencies = [
-    "cynthia>=2.0.0,<3",
-    "cynthia-twitch>=1.0.0,<2",
+    "cynthia>=2.0.1,<3",
+    "cynthia-twitch>=1.0.1,<2",
     "aiohttp",
     "better-profanity==0.7.0",
     "numpy<2.0.0",
@@ -23,6 +23,9 @@ dependencies = [
 dev = ["pytest", "black", "isort", "pre-commit", "httpx"]
 
 [tool.cynthia.plugin]
+config_defaults = "{\"llm\":{\"url\":\"http://127.0.0.1:11434\",\"model\":\"llama3.2:3b\",\"system_prompt\":\"\",\"context\":\"\",\"max_tokens\":80,\"temperature\":0.85,\"num_ctx\":4096,\"lessons_max\":40,\"owner_history\":12,\"owner_talk\":false,\"enabled\":true,\"listen\":true,\"learn\":true,\"speak\":false,\"events\":false,\"voice\":{\"enabled\":false,\"name\":\"en_US-amy-medium\",\"speaker\":null,\"speed\":1.0,\"loudness\":-20,\"stream_volume\":1.0},\"speak_offline\":false,\"context_messages\":8,\"user_history\":8,\"mentioned_memories\":3,\"present_names\":10,\"pokedex_facts\":6,\"bot_names\":[\"cynthia\"],\"ignored_chatters\":[\"streamelements\",\"nightbot\",\"streamlabs\",\"moobot\"],\"allowed_words\":[],\"blocked_words\":[],\"reply_mention_chance\":1.0,\"reply_question_chance\":0.5,\"reply_short_chance\":0.03,\"reply_random_chance\":0.05,\"reply_min_seconds\":9,\"reply_jitter_seconds\":2.5,\"reply_cooldown_seconds\":30,\"mention_cooldown_seconds\":5,\"mention_window_seconds\":60,\"mention_spam_free\":2,\"mention_spam_factor\":0.5,\"user_cooldown_seconds\":20,\"max_posts_per_minute\":4,\"max_posts_per_10_minutes\":20,\"followup_seconds\":90,\"reply_followup_chance\":1.0,\"quiet_window_seconds\":180,\"busy_chatters\":5,\"silence_boost_seconds\":900,\"streamer_boost\":0.15,\"streamer_question_chance\":1.0,\"event_shiny_chance\":1.0,\"event_watchdog_chance\":0.75,\"event_failsafe_chance\":0.5,\"event_encounter_chance\":0.05,\"event_idle_chance\":1.0,\"event_cooldown_seconds\":60,\"idle_minutes\":20,\"repeat_similarity\":0.8,\"repeat_input_factor\":0.3,\"repeat_allow_chance\":0.2,\"notify_filtered\":true,\"notify_repetition\":false,\"notify_seconds\":60,\"mistake_hours\":24,\"memory_batch\":6,\"memory_idle_minutes\":15,\"memory_max_chars\":500}}"
+config_aliases = { "llm_voice" = "llm.voice.enabled", "tts_voice" = "llm.voice.name", "tts_speaker" = "llm.voice.speaker", "tts_speed" = "llm.voice.speed", "tts_loudness" = "llm.voice.loudness", "tts_stream_volume" = "llm.voice.stream_volume" }
+config_prefixes = { "llm_" = "llm.", "tts_" = "llm.voice." }
 api = 1
 name = "cyllm"
 requires = ["cynthia-twitch"]

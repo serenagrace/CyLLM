@@ -1,0 +1,45 @@
+# Merge these plugin settings into Cynthia config.yaml.
+llm:
+  url: http://127.0.0.1:11434
+  model: llama3.2:3b
+  temperature: 0.85
+  enabled: true
+  listen: true
+  learn: true
+  speak: false
+  events: false
+  voice:
+    enabled: false
+    name: en_US-amy-medium
+    speaker: null
+    speed: 1.0
+    loudness: -20
+    stream_volume: 1.0
+  reply_mention_chance: 1.0
+  reply_question_chance: 0.5
+  reply_short_chance: 0.03
+  reply_random_chance: 0.05
+  streamer_question_chance: 1.0
+  reply_min_seconds: 9
+  reply_jitter_seconds: 2.5
+  mention_cooldown_seconds: 5
+  mention_window_seconds: 60
+  mention_spam_free: 2
+  mention_spam_factor: 0.5
+  max_posts_per_minute: 4
+  max_posts_per_10_minutes: 20
+  repeat_similarity: 0.8
+  repeat_input_factor: 0.3
+  repeat_allow_chance: 0.2
+  notify_filtered: true
+  event_shiny_chance: 1.0
+  event_watchdog_chance: 0.75
+  event_failsafe_chance: 0.5
+  event_encounter_chance: 0.05
+  event_idle_chance: 1.0
+  idle_minutes: 20
+  ignored_chatters:
+  - streamelements
+  - nightbot
+  - streamlabs
+  - moobot

@@ -9,9 +9,10 @@ The moderation filter stays in the plugin and runs before generated replies
 are sent. The plugin does not change existing `llm` configuration, voice
 settings, database tables, memories, or drive-backed chat journals.
 
-CyLLM requires the Cynthia 2.0.0 build with external LLM support, Python 3.11,
-and the cynthia-twitch plugin. Older builds labeled 2.0.0 that bundle the LLM
-cannot load CyLLM; update Cynthia first.
+CyLLM 1.0.1 requires Cynthia 2.0.1, Python 3.11, and cynthia-twitch 1.0.1 or newer
+compatible releases. Stage and test the complete compatible plugin set with
+Cynthia 2.0.1 in a separate environment; do not mix it with older core or plugin
+releases.
 
 ## Installation
 

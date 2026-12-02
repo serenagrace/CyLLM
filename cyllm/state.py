@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 
-from cynthia.utils.encounters import (
+from cyllm.encounters import (
     average_interval_ms,
     encounter_log_name,
     parse_encounter_log,

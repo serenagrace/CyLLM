@@ -3,10 +3,12 @@
 import asyncio
 import multiprocessing
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from cynthia.plugins import Plugin, PluginManager, read_manifest
 from cynthia.utils.config import Config
 from cynthia.utils.drive import Drive
 from cynthia.utils.ipc import Client, DaemonUnavailable, Server
@@ -19,10 +21,18 @@ from cyllm.database import Database
 from cyllm.state import StateReader
 from cyllm.voice import Voice
 
+_manager = PluginManager()
+_manager.active["cyllm"] = read_manifest(
+    Path(__file__).resolve().parents[1], Plugin("cyllm", "")
+)
+LLM_REGISTRY = _manager.settings_registry()
+
 
 def make_daemon(tmp_path, config=None):
     daemon = LLMDaemon.__new__(LLMDaemon)
-    settings = Config(config or {"llm_listen": False, "llm_learn": False})
+    settings = Config(
+        config or {"llm_listen": False, "llm_learn": False}, registry=LLM_REGISTRY
+    )
 
     async def patch(changes):
         settings.update(changes)
@@ -84,7 +94,9 @@ def test_model_objects_are_created_in_child_and_ready_without_external_services(
     with multiprocessing.Manager() as manager:
         dman = SimpleNamespace(
             context=SimpleNamespace(
-                config=Config({"llm_listen": False, "llm_learn": False}),
+                config=Config(
+                    {"llm_listen": False, "llm_learn": False}, registry=LLM_REGISTRY
+                ),
                 env=Namespace({}),
                 args=Namespace({}),
                 drive_path=str(tmp_path),
@@ -92,9 +104,7 @@ def test_model_objects_are_created_in_child_and_ready_without_external_services(
             uns=manager.Namespace(),
             namespaces=manager.dict(),
             pending_state={},
-            ring=None,
-            native_ring=None,
-            audio_ring=None,
+            resources={},
             endpoints={
                 "LLMDaemon": str(tmp_path / "llm.sock"),
                 "TwitchDaemon": str(tmp_path / "twitch.sock"),
@@ -747,7 +757,10 @@ def test_modal_openers_use_ui_snapshots_without_ipc():
 
     interaction = SimpleNamespace(
         client=SimpleNamespace(
-            config=Config({"llm_system_prompt": "Persona", "llm_context": "Notes"}),
+            config=Config(
+                {"llm_system_prompt": "Persona", "llm_context": "Notes"},
+                registry=LLM_REGISTRY,
+            ),
             dman=SimpleNamespace(
                 request=AsyncMock(side_effect=AssertionError("No modal IPC"))
             ),
