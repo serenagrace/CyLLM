@@ -45,6 +45,10 @@ Shorthand requires Cynthia 2.0.3 or later. Merge entries into your existing
 `plugins` array. Older hosts require explicitly named `[[plugins]]`
 entries with full GitHub URLs.
 
+Cynthia 2.0.4 or later can resolve required plugins from their
+`dependency_repositories` metadata. On older hosts, list each required
+plugin explicitly as shown above.
+
 Install plugins as the non-root owner of Cynthia's virtual environment and
 restart Cynthia. Ollama must be running and reachable at `llm.url`. Twitch
 authorization, voice setup, commands, safety behavior, and configuration are

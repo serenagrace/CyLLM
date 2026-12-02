@@ -29,6 +29,7 @@ config_prefixes = { "llm_" = "llm.", "tts_" = "llm.voice." }
 api = 1
 name = "cyllm"
 requires = ["cynthia-twitch"]
+dependency_repositories = { cynthia-twitch = "serenagrace/cynthia-twitch" }
 applications = ["cyllm.applications"]
 daemons = ["cyllm.daemon:LLMDaemon"]
 cogs = ["cyllm.cog"]
