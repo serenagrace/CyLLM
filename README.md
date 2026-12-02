@@ -59,4 +59,11 @@ Removing CyLLM disables its model, filter, commands, and owner conversations;
 it does not delete existing data. Stop Cynthia and restore a matching backup
 to roll back to the formerly bundled LLM.
 
+## Development
+
+Install the Python 3.11 development dependencies, then run
+`env/bin/pre-commit install --install-hooks` to enable formatting checks on
+commits and pushes. Activate `env` before running `bin/black.sh` to format the
+project.
+
 Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE).
