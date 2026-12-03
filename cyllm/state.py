@@ -73,7 +73,7 @@ class StateReader:
     def __init__(self, context):
         """Read only published context and service replies."""
         self.context = context
-        self.twitch = {"at": 0.0, "stream": None}
+        self.twitch = {"at": float("-inf"), "stream": None}
 
     def daemon_ns(self, name):
         """The shared namespace of a running daemon, or None."""

@@ -3,6 +3,7 @@
 import asyncio
 import multiprocessing
 import os
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -324,6 +325,33 @@ def test_state_reads_published_context_and_peer_status_without_bot(tmp_path):
     assert state["hunt"]["target"] == "Cresselia"
 
 
+def test_twitch_stream_refreshes_immediately_then_respects_cache(monkeypatch):
+    from cyllm import state as state_implementation
+
+    now = [10.0]
+    monkeypatch.setattr(
+        state_implementation,
+        "time",
+        SimpleNamespace(monotonic=lambda: now[0], time=time.time),
+    )
+    context = SimpleNamespace(
+        env=Namespace({"TWITCH_CHANNEL": "streamer"}),
+        request=AsyncMock(side_effect=[{"viewer_count": 1}, {"viewer_count": 2}]),
+    )
+    reader = StateReader(context)
+
+    async def body():
+        assert await reader.twitch_stream() == {"viewer_count": 1}
+        now[0] = 70.0
+        assert await reader.twitch_stream() == {"viewer_count": 1}
+        assert context.request.await_count == 1
+        now[0] = 70.1
+        assert await reader.twitch_stream() == {"viewer_count": 2}
+        assert context.request.await_count == 2
+
+    asyncio.run(body())
+
+
 def test_post_uses_twitch_ipc_and_preserves_echo_tracking(tmp_path):
     daemon = make_daemon(tmp_path)
     daemon.context.request = AsyncMock(return_value="m9")
@@ -506,6 +534,34 @@ def test_filtered_notice_sends_plain_action_data_and_allowing_rebuilds_filter(tm
     assert daemon.moderator.check("damn", True) is None
     assert daemon.memory.moderator is daemon.moderator
     assert daemon.triggers is triggers
+
+
+def test_filtered_notice_sends_immediately_then_respects_cooldown(
+    tmp_path, monkeypatch
+):
+    now = [10.0]
+    monkeypatch.setattr(
+        implementation,
+        "time",
+        SimpleNamespace(monotonic=lambda: now[0], time=time.time),
+    )
+    daemon = make_daemon(tmp_path)
+
+    async def body():
+        await daemon.blocked("reply", "profanity", "damn", "viewer: hello")
+        assert daemon.context.notify.await_count == 1
+        now[0] = 69.0
+        await daemon.blocked("reply", "profanity", "damn", "viewer: hello")
+        assert daemon.context.notify.await_count == 1
+        now[0] = 70.0
+        await daemon.blocked("reply", "profanity", "damn", "viewer: hello")
+        assert daemon.context.notify.await_count == 2
+        assert daemon.context.notify.await_args.args[0]["skipped"] == 1
+
+    try:
+        asyncio.run(body())
+    finally:
+        daemon.artifacts.close()
 
 
 @pytest.mark.parametrize("upload_fails", [False, True])

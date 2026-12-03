@@ -154,7 +154,7 @@ class LLMDaemon(ServiceDaemon):
         self.cached = (0.0, None)
         self.counters = None
         self.last_activity = time.monotonic()
-        self.last_notice = 0.0
+        self.last_notice = float("-inf")
         self.unnoticed = 0
         # What the bot said lately, for the repetition filter
         self.said = deque(maxlen=50)
