@@ -769,7 +769,7 @@ async def switch(
     """Show every switch, or show/set one."""
     await interaction.response.defer(thinking=True)
     info = await request(
-        interaction, "switch", name=name.value if name else None, enabled=enabled
+        interaction, "switch", switch_name=name.value if name else None, enabled=enabled
     )
     switches = info["switches"]
     if name is None:
@@ -895,7 +895,7 @@ async def setvoice(
     await interaction.response.defer(thinking=True)
     try:
         result = await request(
-            interaction, "setvoice", name=name, speaker=speaker, speed=speed
+            interaction, "setvoice", voice_name=name, speaker=speaker, speed=speed
         )
     except Exception as e:
         await interaction.followup.send(f"❌ Kept the old voice: {e}")

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from cynthia.utils.ipc import DaemonUnavailable
 from cynthia.utils.plugin_events import NoticeHandlers
+from host_support import cynthia_host
 
 from cyllm.cog import LLMAdapter
 
@@ -56,28 +57,30 @@ def test_cog_registers_and_removes_notice_handler():
     asyncio.run(run())
 
 
-def test_owner_listener_requires_enabled_owner_dm():
+def test_owner_listener_requires_enabled_owner_dm(cynthia_host):
     async def run():
-        bot = SimpleNamespace(
-            test_mode=False, owner="42", config={"llm_owner_talk": True}
-        )
-        cog = LLMAdapter(bot)
-        message = SimpleNamespace(
-            guild=None,
-            author=SimpleNamespace(id=42, bot=False),
-            content="hello",
-            reply=AsyncMock(),
-        )
-        await cog.on_message(message)
-        assert cog.queue.get_nowait() is message
-        message.author.id = 7
-        await cog.on_message(message)
-        message.author.id = 42
-        message.content = "/status"
-        await cog.on_message(message)
-        message.content = "hello"
-        bot.config["llm_owner_talk"] = False
-        await cog.on_message(message)
-        assert cog.queue.empty()
+        async with cynthia_host(
+            {"bot": {"owner": "42"}, "llm": {"enabled": True, "owner_talk": True}}
+        ) as bot:
+            bot.test_mode = False
+            cog = LLMAdapter(bot)
+            message = SimpleNamespace(
+                guild=None,
+                author=SimpleNamespace(id=42, bot=False),
+                content="hello",
+                reply=AsyncMock(),
+            )
+            await cog.on_message(message)
+            assert cog.queue.get_nowait() is message
+            message.author.id = 7
+            await cog.on_message(message)
+            message.author.id = 42
+            message.content = "/status"
+            await cog.on_message(message)
+            message.content = "hello"
+            bot.config["llm_owner_talk"] = False
+            await cog.on_message(message)
+            assert cog.queue.empty()
+            bot.test_mode = True
 
     asyncio.run(run())

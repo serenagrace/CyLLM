@@ -293,7 +293,9 @@ class LLMDaemon(ServiceDaemon):
             "may_talk": await self.may_talk(),
         }
 
-    async def switch(self, name=None, enabled=None):
+    async def switch(self, name=None, enabled=None, *, switch_name=None):
+        if switch_name is not None:
+            name = switch_name
         if name is not None and enabled is not None:
             await self.set_enabled(name, enabled)
         result = await self.show()
@@ -363,7 +365,9 @@ class LLMDaemon(ServiceDaemon):
             catalog = {name: {} for name in installed}
         return {"catalog": catalog, "installed": installed, "current": self.voice.name}
 
-    async def setvoice(self, name, speaker=None, speed=None):
+    async def setvoice(self, name=None, speaker=None, speed=None, *, voice_name=None):
+        if voice_name is not None:
+            name = voice_name
         keys = ("tts_voice", "tts_speaker", "tts_speed")
         old = {key: self.context.config.get(key, None) for key in keys}
         changes = {"tts_voice": name.strip(), "tts_speaker": speaker}

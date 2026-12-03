@@ -13,6 +13,7 @@ from cynthia.utils.config import Config
 from cynthia.utils.drive import Drive
 from cynthia.utils.ipc import Client, DaemonUnavailable, Server
 from cynthia.utils.namespace import Namespace
+from host_support import cynthia_host, cynthia_ipc
 
 from cyllm import daemon as implementation
 from cyllm.client import LLMClient, LLMError
@@ -750,6 +751,158 @@ def test_llm_commands_acknowledge_before_the_first_ipc(command, kwargs):
         assert str(exc) == "stop after first IPC"
     assert acknowledged
     assert interaction.client.dman.request.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "selection,enabled", [(None, None), ("all", True), ("all", False)]
+)
+def test_switch_command_through_dman_ipc(
+    tmp_path, cynthia_host, cynthia_ipc, selection, enabled
+):
+    from cyllm import applications
+
+    daemon = make_daemon(tmp_path, {"llm_enabled": not enabled})
+    daemon.may_talk = AsyncMock(return_value=False)
+
+    async def body():
+        try:
+            async with cynthia_host() as bot:
+                async with cynthia_ipc(bot, {"LLMDaemon": daemon.operations}):
+                    interaction = SimpleNamespace(
+                        client=bot,
+                        response=SimpleNamespace(defer=AsyncMock()),
+                        followup=SimpleNamespace(send=AsyncMock()),
+                    )
+                    choice = SimpleNamespace(value=selection) if selection else None
+                    await applications.switch.callback(interaction, choice, enabled)
+                    interaction.followup.send.assert_awaited_once()
+        finally:
+            daemon.artifacts.close()
+
+    asyncio.run(body())
+    if selection is None:
+        daemon.context.patch_config.assert_not_awaited()
+    else:
+        daemon.context.patch_config.assert_awaited_once_with({"llm_enabled": enabled})
+        assert daemon.enabled("all") is enabled
+
+
+def test_switch_persists_through_real_bot_and_service_context(
+    tmp_path, cynthia_host, cynthia_ipc
+):
+    from cynthia.daemons.service import ServiceContext
+
+    from cyllm import applications
+
+    async def body():
+        async with cynthia_host({"llm": {"enabled": False}}) as bot:
+            endpoints = {
+                name: str(tmp_path / f"{name}.sock") for name in ("Bot", "LLMDaemon")
+            }
+            daemon = LLMDaemon.__new__(LLMDaemon)
+            daemon.context = ServiceContext(
+                bot.config.dict(),
+                bot.env.dict(),
+                bot.args.dict(),
+                bot._context.drive_path,
+                endpoints,
+                {},
+                SimpleNamespace(),
+                {},
+                "LLMDaemon",
+                config_registry=bot.config.registry,
+            )
+            daemon.ns = SimpleNamespace(run=True)
+            await daemon.initialize()
+            daemon.may_talk = AsyncMock(return_value=False)
+
+            async def config_patch(source, changes):
+                return await bot.dman._config_event(source, changes)
+
+            try:
+                async with cynthia_ipc(
+                    bot,
+                    {
+                        "LLMDaemon": daemon.operations,
+                        "Bot": {"config.patch": config_patch},
+                    },
+                ) as manager:
+                    manager.context = bot._context
+                    manager._DMan__loaded_daemons = {"LLMDaemon": LLMDaemon}
+                    event = SimpleNamespace(
+                        client=bot,
+                        response=SimpleNamespace(defer=AsyncMock()),
+                        followup=SimpleNamespace(send=AsyncMock()),
+                    )
+                    await applications.switch.callback(
+                        event, SimpleNamespace(value="all"), True
+                    )
+                    assert bot.config.get("llm.enabled") is True
+                    assert daemon.context.config.get("llm.enabled") is True
+                    bot._context.update_config(bot.config.dict(), {})
+                    assert bot._context.configloader._load()["llm"]["enabled"] is True
+            finally:
+                daemon.artifacts.close()
+
+    asyncio.run(body())
+
+
+def test_setvoice_command_through_dman_ipc(
+    tmp_path, monkeypatch, cynthia_host, cynthia_ipc
+):
+    from cyllm import applications
+
+    daemon = make_daemon(tmp_path)
+    daemon.voice.speak_to_file = AsyncMock()
+    send_audio = AsyncMock()
+    monkeypatch.setattr(applications, "send_audio", send_audio)
+
+    async def body():
+        try:
+            async with cynthia_host() as bot:
+                async with cynthia_ipc(bot, {"LLMDaemon": daemon.operations}):
+                    interaction = SimpleNamespace(
+                        client=bot,
+                        response=SimpleNamespace(defer=AsyncMock()),
+                        followup=SimpleNamespace(send=AsyncMock()),
+                    )
+                    await applications.setvoice.callback(
+                        interaction, "test-voice", None, 1.0
+                    )
+                    interaction.followup.send.assert_not_awaited()
+        finally:
+            daemon.artifacts.close()
+
+    asyncio.run(body())
+    daemon.context.patch_config.assert_awaited_once_with(
+        {"tts_voice": "test-voice", "tts_speaker": None, "tts_speed": 1.0}
+    )
+    send_audio.assert_awaited_once()
+
+
+def test_legacy_name_arguments_remain_supported_over_ipc(tmp_path):
+    daemon = make_daemon(tmp_path, {"llm_enabled": False})
+    daemon.may_talk = AsyncMock(return_value=False)
+    daemon.voice.speak_to_file = AsyncMock()
+    endpoint = str(tmp_path / "llm.sock")
+
+    async def body():
+        server = Server(endpoint, daemon.operations)
+        await server.start()
+        try:
+            client = Client({"LLMDaemon": endpoint}, backoff=0)
+            result = await client.request(
+                "LLMDaemon", "switch", name="all", enabled=True
+            )
+            assert result["switches"]["all"]
+            result = await client.request("LLMDaemon", "setvoice", name="test-voice")
+            assert "artifact" in result
+            assert daemon.context.config.get("tts_voice") == "test-voice"
+        finally:
+            await server.close()
+            daemon.artifacts.close()
+
+    asyncio.run(body())
 
 
 def test_modal_openers_use_ui_snapshots_without_ipc():
