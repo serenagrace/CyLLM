@@ -1,6 +1,7 @@
 import asyncio
 import json
 import random
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
@@ -84,6 +85,31 @@ def test_server_errors_raise_llm_error():
             return str(e)
 
     assert asyncio.run(with_server(handler, body)) == "model not found"
+
+
+def test_ingest_pause_waits_for_chat_unloads_and_survives_restart(tmp_path):
+    async def run():
+        marker = tmp_path / "ingest-paused"
+        client = LLMClient({}, pause_file=marker)
+        client.loaded = AsyncMock(side_effect=[{"name": client.model}, None])
+        client.request = AsyncMock(return_value={})
+        await client.lock.acquire()
+        pause = asyncio.create_task(client.pause_for_ingest())
+        await asyncio.sleep(0)
+        assert client.paused and marker.is_file()
+        with pytest.raises(LLMError, match="disabled during archive"):
+            await client.chat([])
+        assert not pause.done()
+        client.lock.release()
+        assert await pause == {"paused": True}
+        assert client.request.await_args.args[0] == "/api/generate"
+        assert client.request.await_args.args[1]["keep_alive"] == 0
+        restarted = LLMClient({}, pause_file=marker)
+        assert restarted.paused
+        await restarted.resume_after_ingest()
+        assert not restarted.paused and not marker.exists()
+
+    asyncio.run(run())
 
 
 def test_clean_reply_trims_long_replies_at_a_sentence():

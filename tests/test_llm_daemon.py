@@ -66,8 +66,8 @@ def test_model_objects_are_created_in_child_and_ready_without_external_services(
         def model(self):
             return f"created-in-{self.created_in}"
 
-        def __init__(self, config):
-            super().__init__(config)
+        def __init__(self, config, **kwargs):
+            super().__init__(config, **kwargs)
             self.created_in = os.getpid()
 
         async def loaded(self):

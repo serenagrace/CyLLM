@@ -1,7 +1,10 @@
 """Talk to a local Ollama server with service configuration."""
 
 import asyncio
+import os
 import re
+import stat
+from pathlib import Path
 
 import aiohttp
 from cynthia.utils.ipc import IPCError
@@ -61,10 +64,79 @@ def clean_reply(text):
 class LLMClient:
     """Send chat requests to Ollama one at a time."""
 
-    def __init__(self, config):
+    def __init__(self, config, pause_file=None):
         """Use `config` for the server, model, persona and generation settings."""
         self.config = config
         self.lock = asyncio.Lock()
+        self.control_lock = asyncio.Lock()
+        self.pause_file = Path(pause_file) if pause_file else None
+        self._paused = bool(self.pause_file and os.path.lexists(self.pause_file))
+
+    @property
+    def paused(self):
+        return self._paused or bool(
+            self.pause_file and os.path.lexists(self.pause_file)
+        )
+
+    async def pause_for_ingest(self):
+        if self.pause_file is None:
+            raise LLMError("Ingest coordination is unavailable.")
+        async with self.control_lock:
+            self._paused = True
+            fd = os.open(
+                self.pause_file,
+                os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                0o600,
+            )
+            try:
+                info = os.fstat(fd)
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != os.geteuid()
+                    or stat.S_IMODE(info.st_mode) & 0o077
+                ):
+                    raise LLMError("Ingest coordination marker is invalid.")
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            directory = os.open(self.pause_file.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+            async with self.lock:
+                if await self.loaded():
+                    await self.request(
+                        "/api/generate",
+                        {"model": self.model, "keep_alive": 0},
+                        timeout=30,
+                    )
+                    for _ in range(50):
+                        if not await self.loaded():
+                            break
+                        await asyncio.sleep(0.1)
+                    else:
+                        raise LLMError("The chat model did not unload.")
+            return {"paused": True}
+
+    async def resume_after_ingest(self):
+        async with self.control_lock:
+            async with self.lock:
+                if self.pause_file:
+                    try:
+                        info = self.pause_file.lstat()
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        if (
+                            not stat.S_ISREG(info.st_mode)
+                            or info.st_uid != os.geteuid()
+                            or stat.S_IMODE(info.st_mode) & 0o077
+                        ):
+                            raise LLMError("Ingest coordination marker is invalid.")
+                        self.pause_file.unlink()
+                self._paused = False
+            return {"paused": False}
 
     @property
     def url(self):
@@ -125,6 +197,8 @@ class LLMClient:
 
         Requests run one at a time so bursts can't stack up GPU work.
         """
+        if self.paused:
+            raise LLMError("The chat model is disabled during archive ingestion.")
         payload = {
             "model": self.model,
             "messages": messages,
@@ -139,6 +213,8 @@ class LLMClient:
         except TimeoutError as exc:
             raise LLMError("The model is busy; try again shortly.") from exc
         try:
+            if self.paused:
+                raise LLMError("The chat model is disabled during archive ingestion.")
             data = await self.request("/api/chat", payload)
         finally:
             self.lock.release()

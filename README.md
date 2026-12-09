@@ -58,6 +58,12 @@ Removing CyLLM disables its model, filter, commands, and owner conversations;
 it does not delete existing data. Stop Cynthia and restore a matching backup
 to roll back to the formerly bundled LLM.
 
+When a compatible Canalave installation enables ingest coordination, CyLLM
+waits for any active request, unloads its model, and disables model requests
+until the archive queue finishes. This temporary pause does not change the
+owner's saved switches. After interrupted ingest, it remains disabled until
+the archive's recovery procedure confirms its old model server has stopped.
+
 ## Development
 
 Install the Python 3.11 development dependencies, then run

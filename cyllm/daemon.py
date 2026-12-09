@@ -20,6 +20,7 @@ import json
 import logging
 import time
 from collections import deque
+from pathlib import Path
 
 from cynthia.daemons.service import ServiceDaemon
 
@@ -127,7 +128,9 @@ class LLMDaemon(ServiceDaemon):
         """Build the model client, moderation, state reader and voice."""
         config = self.context.config
         self.context.database = Database(self.context.drive)
-        self.client = LLMClient(config)
+        self.client = LLMClient(
+            config, pause_file=Path.cwd() / ".cynthia-plugins" / "cyllm-ingest-paused"
+        )
         self.moderator = Moderator(
             allow=names_list(config, "llm_allowed_words", []),
             block=names_list(config, "llm_blocked_words", []),
@@ -185,6 +188,9 @@ class LLMDaemon(ServiceDaemon):
             "switch": self.switch,
             "show": self.show,
             "model_status": self.model_status,
+            "pause_for_ingest": self.pause_for_ingest,
+            "resume_after_ingest": self.resume_after_ingest,
+            "ingest_pause_status": self.ingest_pause_status,
             "tts": self.preview,
             "release_audio": self.release_audio,
             "voices": self.voices,
@@ -321,6 +327,20 @@ class LLMDaemon(ServiceDaemon):
         except LLMError as exc:
             return {"error": str(exc)}
 
+    async def pause_for_ingest(self):
+        try:
+            return await self.client.pause_for_ingest()
+        finally:
+            self.sync_listening()
+
+    async def resume_after_ingest(self):
+        result = await self.client.resume_after_ingest()
+        self.sync_listening()
+        return result
+
+    async def ingest_pause_status(self):
+        return {"paused": self.client.paused}
+
     async def preview(self, text, on_stream=False):
         async with self.preview_lock:
             started = time.monotonic()
@@ -431,6 +451,8 @@ class LLMDaemon(ServiceDaemon):
 
     def enabled(self, name):
         """Whether a switch (see `TOGGLES`) is on; `all` off turns every one off."""
+        if getattr(getattr(self, "client", None), "paused", False):
+            return False
         if name != "all" and not self.enabled("all"):
             return False
         key, default = TOGGLES[name]
