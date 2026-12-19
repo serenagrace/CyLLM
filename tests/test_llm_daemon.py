@@ -479,6 +479,47 @@ def test_command_tests_and_voice_preview_are_plain_ipc():
     assert attached == [b"wav"]
 
 
+@pytest.mark.parametrize("real_chat", [False, True])
+def test_say_command_through_real_host_ipc(
+    tmp_path, cynthia_host, cynthia_ipc, real_chat
+):
+    from cyllm import applications
+
+    daemon = make_daemon(tmp_path)
+    daemon.reply_to = AsyncMock(
+        return_value={
+            "reply": "hello",
+            "dropped": None,
+            "messages": [],
+            "data": {},
+            "context": {"recent": [], "history": [], "memories": [], "mentioned": []},
+        }
+    )
+
+    async def run():
+        try:
+            async with cynthia_host() as bot:
+                async with cynthia_ipc(bot, {"LLMDaemon": daemon.operations}):
+                    event = SimpleNamespace(
+                        client=bot,
+                        user=SimpleNamespace(display_name="Owner"),
+                        response=SimpleNamespace(defer=AsyncMock()),
+                        followup=SimpleNamespace(send=AsyncMock()),
+                    )
+                    await applications.say.callback(
+                        event, "hi", user="@Ash", real_chat=real_chat
+                    )
+                    event.followup.send.assert_awaited_once()
+                    message = daemon.reply_to.await_args.args[0]
+                    assert message["user"] == "Ash"
+                    assert message["text"] == "hi"
+                    assert bool(daemon.sandbox) is not real_chat
+        finally:
+            daemon.artifacts.close()
+
+    asyncio.run(run())
+
+
 def test_shutdown_cancels_workers_and_active_speech(tmp_path):
     daemon = make_daemon(tmp_path)
     daemon.speaker = SimpleNamespace(close=Mock())

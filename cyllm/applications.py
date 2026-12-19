@@ -191,7 +191,7 @@ async def say(
     name = (user or interaction.user.display_name).strip().lstrip("@")[:25]
     await interaction.response.defer(thinking=True)
     result = await request(
-        interaction, "say", name=name, message=message, real_chat=real_chat
+        interaction, "say", chatter_name=name, message=message, real_chat=real_chat
     )
     reason = result.get("incoming")
     if reason:

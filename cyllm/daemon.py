@@ -259,11 +259,11 @@ class LLMDaemon(ServiceDaemon):
             await self.release_audio(artifact["id"])
             raise
 
-    async def test_say(self, name, message, real_chat=False):
+    async def test_say(self, chatter_name, message, real_chat=False):
         reason = await asyncio.to_thread(self.moderator.check, message)
         if reason:
             return {"incoming": reason}
-        test = chat_message(name, message)
+        test = chat_message(chatter_name, message)
         prior = list(self.recent if real_chat else self.sandbox)
         result = await self.reply_to(test, prior, test=True)
         if not real_chat:
