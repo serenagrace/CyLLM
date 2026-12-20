@@ -1,74 +1,42 @@
 # CyLLM
 
-[![Cynthia](https://img.shields.io/github/v/release/serenagrace/cynthia?label=Cynthia)](https://github.com/serenagrace/cynthia)
-[![Tests](https://github.com/serenagrace/cyllm/actions/workflows/tests.yml/badge.svg)](https://github.com/serenagrace/cyllm/actions/workflows/tests.yml)
+Local Ollama chat, filtering, memory, owner conversations, and Piper voice
+for Cynthia. Inference and speech run in a managed daemon.
 
-CyLLM provides Cynthia's local Ollama chat model, moderation, memory, owner
-conversation, and Piper voice. Inference and speech run in a managed daemon.
-The moderation filter stays in the plugin and runs before generated replies
-are sent. The plugin does not change existing `llm` configuration, voice
-settings, database tables, memories, or drive-backed chat journals.
+## Getting started
 
-CyLLM 1.0.1 requires Cynthia 2.0.1, Python 3.11, and cynthia-twitch 1.0.1 or newer
-compatible releases. Stage and test the complete compatible plugin set with
-Cynthia 2.0.1 in a separate environment; do not mix it with older core or plugin
-releases.
-
-## Installation
-
-Install Ollama on the model host using the
-[official instructions](https://docs.ollama.com/linux), then pull a model:
+Use Python 3.11 and compatible Cynthia/plugins. Install
+[Ollama](https://docs.ollama.com/linux) on the model host:
 
 ```bash
 ollama pull llama3.2:3b
 curl --fail http://127.0.0.1:11434/api/tags
 ```
 
-Configure `llm.url` and `llm.model` for your server and chosen model. Piper
-is installed with the plugin; the first voice use may download a model. See
-[CyCapture](https://github.com/serenagrace/cycapture) and
-[Cynthia OBS](https://github.com/serenagrace/cynthia-obs) for their system
-dependencies.
-
-List every required plugin in `plugins.toml`:
+Set `llm.url` and `llm.model` in Cynthia's `config.yaml`. Merge into
+`plugins.toml` and restart through the non-root environment:
 
 ```toml
-plugins = [
-    "serenagrace/cycapture",
-    "serenagrace/cynthia-obs",
-    "serenagrace/cynthia-twitch",
-    "serenagrace/cyllm",
-]
+plugins = ["serenagrace/cyllm"]
 ```
 
-Shorthand requires Cynthia 2.0.3 or later. Merge entries into your existing
-`plugins` array. Older hosts require explicitly named `[[plugins]]`
-entries with full GitHub URLs.
+Cynthia resolves Twitch, OBS, and capture dependencies. Their software and
+credentials still need setup.
 
-Cynthia 2.0.4 or later can resolve required plugins from their
-`dependency_repositories` metadata. On older hosts, list each required
-plugin explicitly as shown above.
+## FAQ
 
-Install plugins as the non-root owner of Cynthia's virtual environment and
-restart Cynthia. Ollama must be running and reachable at `llm.url`. Twitch
-authorization, voice setup, commands, safety behavior, and configuration are
-documented in [Cynthia's local chat guide](https://github.com/serenagrace/cynthia/blob/master/docs/local-chat.md).
+**How do I enable public replies?** Configure Twitch authorization and test
+`/llm` controls privately first. Speaking, event remarks, and voice default off;
+filtering is not a safety guarantee.
 
-Removing CyLLM disables its model, filter, commands, and owner conversations;
-it does not delete existing data. Stop Cynthia and restore a matching backup
-to roll back to the formerly bundled LLM.
+**Where does voice play?** Piper is included; first use may download a model.
+Voice goes to OBS, not the WebRTC viewer.
 
-When a compatible Canalave installation enables ingest coordination, CyLLM
-waits for any active request, unloads its model, and disables model requests
-until the archive queue finishes. This temporary pause does not change the
-owner's saved switches. After interrupted ingest, it remains disabled until
-the archive's recovery procedure confirms its old model server has stopped.
+**Does removal delete memory?** No. Existing configuration, database records,
+memories, and drive journals remain. Journals can contain personal information.
 
-## Development
+**Why is inference paused?** Optional Canalave ingest coordination unloads the
+model. Interrupted ingest needs explicit recovery before CyLLM resumes.
 
-Install the Python 3.11 development dependencies, then run
-`env/bin/pre-commit install --install-hooks` to enable formatting checks on
-commits and pushes. Activate `env` before running `bin/black.sh` to format the
-project.
-
-Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE).
+[Chat and voice guide](https://serenegrace.io/docs/cynthia/plugins/cyllm/).
+Licensed under [GPL-3.0-or-later](LICENSE).
