@@ -71,12 +71,22 @@ class LLMClient:
         self.control_lock = asyncio.Lock()
         self.pause_file = Path(pause_file) if pause_file else None
         self._paused = bool(self.pause_file and os.path.lexists(self.pause_file))
+        self.process_paused = False
 
     @property
     def paused(self):
+        return self.process_paused or self.ingest_paused
+
+    @property
+    def ingest_paused(self):
         return self._paused or bool(
             self.pause_file and os.path.lexists(self.pause_file)
         )
+
+    def pause_message(self):
+        if self.ingest_paused:
+            return "The chat model is disabled during archive ingestion."
+        return "The chat model is suspended."
 
     async def pause_for_ingest(self):
         if self.pause_file is None:
@@ -198,7 +208,7 @@ class LLMClient:
         Requests run one at a time so bursts can't stack up GPU work.
         """
         if self.paused:
-            raise LLMError("The chat model is disabled during archive ingestion.")
+            raise LLMError(self.pause_message())
         payload = {
             "model": self.model,
             "messages": messages,
@@ -214,7 +224,7 @@ class LLMClient:
             raise LLMError("The model is busy; try again shortly.") from exc
         try:
             if self.paused:
-                raise LLMError("The chat model is disabled during archive ingestion.")
+                raise LLMError(self.pause_message())
             data = await self.request("/api/chat", payload)
         finally:
             self.lock.release()

@@ -2,8 +2,10 @@ import asyncio
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from unittest.mock import AsyncMock
 
 import discord
+import pytest
 from cynthia.bot.applications.tree import CommandTree
 from cynthia.daemons import dman as dman_module
 from cynthia.daemons.daemon import Daemon
@@ -51,5 +53,48 @@ def test_plugin_exports_load_with_twitch(monkeypatch, tmp_path):
             assert not bot.daemon_notice_handlers
         finally:
             await bot.close()
+
+    asyncio.run(run())
+
+
+def test_llm_start_stop_use_all_switch_and_voice_commands_remain_owner_only(
+    monkeypatch,
+):
+    from discord import app_commands
+
+    from cyllm import applications
+
+    async def run():
+        switches = {name: False for name in applications.SWITCHES}
+        request = AsyncMock(
+            return_value={
+                "switches": switches,
+                "twitch": {},
+                "channel": "",
+                "may_talk": False,
+            }
+        )
+        monkeypatch.setattr(applications, "request", request)
+        interaction = SimpleNamespace(
+            response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await applications.start.callback(interaction)
+        request.assert_awaited_with(
+            interaction, "switch", switch_name="all", enabled=True
+        )
+        await applications.stop.callback(interaction)
+        request.assert_awaited_with(
+            interaction, "switch", switch_name="all", enabled=False
+        )
+        assert len(applications.llm.commands) == 25
+        voice = applications.llm.get_command("voice")
+        unauthorized = SimpleNamespace(
+            user=SimpleNamespace(id=2), client=SimpleNamespace(owner="1")
+        )
+        with pytest.raises(app_commands.CheckFailure):
+            await voice.get_command("list")._check_can_run(unauthorized)
+        with pytest.raises(app_commands.CheckFailure):
+            await voice.get_command("set")._check_can_run(unauthorized)
 
     asyncio.run(run())

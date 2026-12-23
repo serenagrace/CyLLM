@@ -1,6 +1,6 @@
 """Text to speech with Piper voices, run on the CPU so the GPU stays free.
 
-Voices are named like `en_US-amy-medium` (see `/llm voices`) and are
+Voices are named like `en_US-amy-medium` (see `/llm voice list`) and are
 downloaded on first use. Change voices with `tts_voice`; multi-speaker voices
 also take `tts_speaker`.
 """

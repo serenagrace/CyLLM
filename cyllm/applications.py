@@ -34,6 +34,7 @@ NONE = discord.AllowedMentions.none()
 EVENT_KINDS = [app_commands.Choice(name=kind, value=kind) for kind in EVENT_CHANCES]
 
 llm = OwnerGroup(name="llm", description="Control and test the local chat model.")
+voice_group = OwnerGroup(name="voice", description="Manage Piper voices.", parent=llm)
 
 
 async def request(interaction, operation, *, timeout=None, **arguments):
@@ -809,6 +810,20 @@ async def switch(
     await interaction.followup.send(text)
 
 
+@llm.command(name="start", description="Enable the chat model's All switch.")
+async def start(interaction: discord.Interaction):
+    await switch.callback(
+        interaction, name=app_commands.Choice(name="All", value="all"), enabled=True
+    )
+
+
+@llm.command(name="stop", description="Disable the chat model's All switch.")
+async def stop(interaction: discord.Interaction):
+    await switch.callback(
+        interaction, name=app_commands.Choice(name="All", value="all"), enabled=False
+    )
+
+
 # -- text to speech ------------------------------------------------------------
 
 
@@ -837,7 +852,7 @@ async def tts(interaction: discord.Interaction, text: str, on_stream: bool = Fal
     await send_audio(interaction, note, result, "preview.wav")
 
 
-@llm.command(name="voices", description="List Piper voices you can pick.")
+@voice_group.command(name="list", description="List Piper voices you can pick.")
 @app_commands.describe(language="Language code prefix, like en_US, en_GB or en")
 async def voices(interaction: discord.Interaction, language: str = "en"):
     """List downloadable voices for a language."""
@@ -859,7 +874,7 @@ async def voices(interaction: discord.Interaction, language: str = "en"):
         lines.append(f"{mark}`{name}`{extra}{current}")
     text = "\n".join(lines) or "No voices match."
     embed = make_embed(f"Voices ({len(names)})", shorten(text, 4000), color=BRAND)
-    embed.set_footer(text="Previews: rhasspy.github.io/piper-samples · /llm setvoice")
+    embed.set_footer(text="Previews: rhasspy.github.io/piper-samples · /llm voice set")
     await interaction.followup.send(embed=embed)
 
 
@@ -876,8 +891,8 @@ async def voice_names(interaction: discord.Interaction, current: str):
     return [app_commands.Choice(name=n, value=n) for n in names[:25]]
 
 
-@llm.command(
-    name="setvoice", description="Pick Cynthia's voice (downloads it if needed)."
+@voice_group.command(
+    name="set", description="Pick Cynthia's voice (downloads it if needed)."
 )
 @app_commands.describe(
     name="Piper voice, like en_US-amy-medium",

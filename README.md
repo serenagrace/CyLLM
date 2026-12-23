@@ -5,7 +5,7 @@ for Cynthia. Inference and speech run in a managed daemon.
 
 ## Getting started
 
-Use Python 3.11 and compatible Cynthia/plugins. Install
+Use Cynthia 2.3+, compatible plugins, and Python 3.11. Install
 [Ollama](https://docs.ollama.com/linux) on the model host:
 
 ```bash
@@ -27,7 +27,8 @@ credentials still need setup.
 
 **How do I enable public replies?** Configure Twitch authorization and test
 `/llm` controls privately first. Speaking, event remarks, and voice default off;
-filtering is not a safety guarantee.
+use `/llm start` and `/llm stop` for the main switch. Filtering is not a safety
+guarantee.
 
 **Where does voice play?** Piper is included; first use may download a model.
 Voice goes to OBS, not the WebRTC viewer.

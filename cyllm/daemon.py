@@ -116,6 +116,32 @@ def echo_key(text):
     return " ".join(text[:MAX_CHAT].split()).casefold()
 
 
+class LLMProcessPolicy:
+    PROCESS_TARGET = "llm"
+    PROCESS_DM_ONLY = True
+
+    def __init__(self, manager, name):
+        self.manager = manager
+        self.name = name
+
+    async def process_status(self):
+        result = await self.manager.request(self.name, "process_status", timeout=5)
+        return {
+            "running": not result["suspended"],
+            "details": result.get("details", ""),
+        }
+
+    async def process_stop(self):
+        return await self.manager.request(
+            self.name, "set_process_suspended", suspended=True, timeout=60
+        )
+
+    async def process_start(self):
+        return await self.manager.request(
+            self.name, "set_process_suspended", suspended=False, timeout=60
+        )
+
+
 class LLMDaemon(ServiceDaemon):
     """Read chat, keep context and memories, and reply when triggered."""
 
@@ -123,6 +149,8 @@ class LLMDaemon(ServiceDaemon):
     REQUIRES = ("TwitchDaemon",)
     AUTO_RESTART = True
     MONITOR_HEARTBEAT = True
+    MANAGER_POLICY = LLMProcessPolicy
+    WORKLOAD_NAME = "llm"
 
     async def initialize(self):
         """Build the model client, moderation, state reader and voice."""
@@ -130,6 +158,9 @@ class LLMDaemon(ServiceDaemon):
         self.context.database = Database(self.context.drive)
         self.client = LLMClient(
             config, pause_file=Path.cwd() / ".cynthia-plugins" / "cyllm-ingest-paused"
+        )
+        self.client.process_paused = bool(
+            getattr(getattr(self, "ns", None), "workload_suspended", False)
         )
         self.moderator = Moderator(
             allow=names_list(config, "llm_allowed_words", []),
@@ -191,6 +222,8 @@ class LLMDaemon(ServiceDaemon):
             "pause_for_ingest": self.pause_for_ingest,
             "resume_after_ingest": self.resume_after_ingest,
             "ingest_pause_status": self.ingest_pause_status,
+            "process_status": self.process_status,
+            "set_process_suspended": self.set_process_suspended,
             "tts": self.preview,
             "release_audio": self.release_audio,
             "voices": self.voices,
@@ -339,10 +372,44 @@ class LLMDaemon(ServiceDaemon):
         return result
 
     async def ingest_pause_status(self):
-        return {"paused": self.client.paused}
+        return {"paused": self.client.ingest_paused}
+
+    async def process_status(self):
+        details = []
+        if not flag(self.context.config, "llm_enabled", True):
+            details.append("The All switch is off.")
+        if self.client.ingest_paused:
+            details.append("Archive ingestion pause is active.")
+        return {"suspended": self.client.process_paused, "details": " ".join(details)}
+
+    async def set_process_suspended(self, suspended):
+        if type(suspended) is not bool:
+            raise ValueError("Suspended must be a boolean.")
+        self.client.process_paused = suspended
+        self.ns.workload_suspended = suspended
+        self.sync_listening()
+        if suspended:
+            async with asyncio.timeout(45):
+                async with self.client.lock:
+                    pass
+                async with self.preview_lock:
+                    await asyncio.to_thread(self._release_voice)
+            return {
+                "suspended": True,
+                "warnings": [
+                    "The shared model service was not unloaded; GPU memory release is not confirmed."
+                ],
+            }
+        return {"suspended": False}
+
+    def _release_voice(self):
+        with self.voice.lock:
+            self.voice.loaded = (None, None)
 
     async def preview(self, text, on_stream=False):
         async with self.preview_lock:
+            if self.client.process_paused:
+                raise LLMError("The chat model is suspended.")
             started = time.monotonic()
             artifact = None
             try:
@@ -394,6 +461,8 @@ class LLMDaemon(ServiceDaemon):
         if speed is not None:
             changes["tts_speed"] = speed
         async with self.preview_lock:
+            if self.client.process_paused:
+                raise LLMError("The chat model is suspended.")
             # Validate and synthesize before publishing a durable configuration change.
             self.context.config.update(changes)
             artifact = None
@@ -1160,13 +1229,16 @@ class LLMDaemon(ServiceDaemon):
 
     async def say_aloud(self, text):
         """Read `text` on stream; returns the speech length in seconds."""
-        if self.speaker is None:
-            self.speaker = Speaker(self.voice, self.context)
-        try:
-            return await self.speaker.say(text)
-        except Exception as e:
-            self.note(f"Couldn't speak: {e}")
-            raise
+        async with self.preview_lock:
+            if self.client.process_paused:
+                raise LLMError("The chat model is suspended.")
+            if self.speaker is None:
+                self.speaker = Speaker(self.voice, self.context)
+            try:
+                return await self.speaker.say(text)
+            except Exception as e:
+                self.note(f"Couldn't speak: {e}")
+                raise
 
     # -- owner conversation -------------------------------------------------
 

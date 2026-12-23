@@ -884,6 +884,51 @@ def test_switch_command_through_dman_ipc(
         assert daemon.enabled("all") is enabled
 
 
+def test_process_pause_is_independent_of_ingest_and_all_switch(
+    tmp_path, cynthia_host, cynthia_ipc
+):
+    from cyllm.daemon import LLMProcessPolicy
+
+    daemon = make_daemon(tmp_path, {"llm_enabled": True})
+    daemon.client.pause_file = tmp_path / "ingest-paused"
+    daemon.client.request = AsyncMock()
+    daemon.sync_listening = Mock()
+    daemon.voice.loaded = ("voice", object())
+
+    async def body():
+        try:
+            async with cynthia_host() as bot:
+                async with cynthia_ipc(bot, {"LLMDaemon": daemon.operations}):
+                    policy = LLMProcessPolicy(bot.dman, "LLMDaemon")
+                    result = await policy.process_stop()
+                    assert (
+                        "GPU memory release is not confirmed" in result["warnings"][0]
+                    )
+                    daemon.client.request.assert_not_awaited()
+                    assert not (await policy.process_status())["running"]
+                    assert daemon.voice.loaded == (None, None)
+                    assert not daemon.context.patch_config.await_count
+                    assert not (await daemon.ingest_pause_status())["paused"]
+                    with pytest.raises(LLMError, match="suspended"):
+                        await daemon.client.chat([])
+                    daemon.client._paused = True
+                    await policy.process_start()
+                    resumed = await policy.process_status()
+                    assert resumed["running"]
+                    assert "ingestion pause is active" in resumed["details"]
+                    assert daemon.client.paused
+                    assert daemon.context.config.get("llm_enabled") is True
+                    daemon.context.config.set("llm_enabled", False)
+                    assert (
+                        "All switch is off"
+                        in (await policy.process_status())["details"]
+                    )
+        finally:
+            daemon.artifacts.close()
+
+    asyncio.run(body())
+
+
 def test_switch_persists_through_real_bot_and_service_context(
     tmp_path, cynthia_host, cynthia_ipc
 ):
